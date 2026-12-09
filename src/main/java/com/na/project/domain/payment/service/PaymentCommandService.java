@@ -17,6 +17,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class PaymentCommandService {
 
+    private static final String ORDER_STATUS_CANCELLED = "CANCELLED";
+
     private final PaymentRepository paymentRepository;
     private final OrderPaymentPort orderPaymentPort;
 
@@ -42,6 +44,12 @@ public class PaymentCommandService {
 
         if (updated == 0) {
             return; // 이미 처리된 결제면 아무것도 안 함
+        }
+
+        // 사용자가 먼저 주문을 취소한 경우: 주문 취소·재고 복구가 이미 끝났으므로 다시 하지 않는다
+        // (다시 하면 CANCELLED → CANCELLED 전이 실패로 예외가 나거나, 재고가 두 번 복구된다)
+        if (ORDER_STATUS_CANCELLED.equals(orderPaymentPort.getPaymentInfo(orderId).status())) {
+            return;
         }
 
         orderPaymentPort.cancelByPaymentFailure(orderId);

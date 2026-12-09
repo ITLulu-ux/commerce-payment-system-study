@@ -18,6 +18,7 @@ import com.na.project.domain.order.dto.OrderCheckoutResponse;
 import com.na.project.domain.order.dto.OrderResponse;
 import com.na.project.domain.order.entity.Order;
 import com.na.project.domain.order.entity.OrderItem;
+import com.na.project.domain.order.entity.OrderStatus;
 import com.na.project.domain.order.service.OrderService;
 import com.na.project.domain.payment.entity.Payment;
 import com.na.project.domain.payment.service.PaymentService;
@@ -139,6 +140,11 @@ public class OrderFacade {
 		Order order = orderService.findOrderEntity(orderId);
 		if (!order.getMemberId().equals(memberId)) {
 			throw new CustomException(ErrorCode.ORDER_NOT_FOUND);
+		}
+		// 결제 대기 중인 주문만 직접 취소할 수 있다.
+		// 결제 완료(CONFIRMED) 주문은 PG 환불이 필요하므로 환불 API(/payments/{id}/cancel)로 처리한다
+		if (order.getStatus() != OrderStatus.PENDING_PAYMENT) {
+			throw new CustomException(ErrorCode.INVALID_ORDER_STATUS);
 		}
 		order.cancel();
 		for (OrderItem orderItem : order.getOrderItems()) {

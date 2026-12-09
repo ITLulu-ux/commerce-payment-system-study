@@ -60,7 +60,8 @@ public class WebhookHandler {
 			if (code == ErrorCode.INVALID_PAYMENT_STATUS) {
 				webhookEventService.markIgnored(eventId, "이미 처리된 결제");
 				log.info("[Webhook] id={} type={} → IGNORED (already processed)", webhookId, type);
-			} else if (code == ErrorCode.PAYMENT_NOT_PAID || code == ErrorCode.AMOUNT_MISMATCH) {
+			} else if (code == ErrorCode.PAYMENT_NOT_PAID || code == ErrorCode.AMOUNT_MISMATCH
+				|| code == ErrorCode.ORDER_ALREADY_CANCELLED) {
 				// 확정 로직이 실패 처리(필요 시 PG 취소)까지 끝낸 상태
 				webhookEventService.markProcessed(eventId);
 				log.info("[Webhook] id={} type={} → PROCESSED ({})", webhookId, type, code);

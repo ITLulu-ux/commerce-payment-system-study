@@ -26,6 +26,8 @@ import org.springframework.web.client.HttpClientErrorException;
 public class PaymentFacade {
 
     private static final String PG_STATUS_PAID = "PAID";
+    // OrderPaymentInfo.status()는 주문 enum 이름(String). 결제는 주문 enum에 직접 의존하지 않는다
+    private static final String ORDER_STATUS_CANCELLED = "CANCELLED";
 
     private final PaymentService paymentService;
     private final PaymentCommandService paymentCommandService;
@@ -95,16 +97,29 @@ public class PaymentFacade {
             throw new CustomException(ErrorCode.AMOUNT_MISMATCH);
         }
 
-        // 5. 확정 (조건부 업데이트). 동시에 온 요청 중 늦은 쪽은 INVALID_PAYMENT_STATUS
+        // 5. 주문 상태 재확인: 결제창에 있는 동안 사용자가 주문을 취소했을 수 있다
+        //    돈은 빠졌는데 받을 주문이 없으므로 PG 취소 후 FAILED (주문은 이미 취소·재고 복구됨)
+        OrderPaymentInfo order = orderPaymentPort.getPaymentInfo(orderId);
+        if (ORDER_STATUS_CANCELLED.equals(order.status())) {
+            log.warn("취소된 주문에 결제 완료 도착, PG 결제 취소: portonePaymentId={}, orderId={}", portonePaymentId, orderId);
+            paymentGateway.cancelPayment(portonePaymentId, "취소된 주문의 결제 자동 취소", UUID.randomUUID().toString());
+            paymentCommandService.fail(paymentId, orderId);
+            throw new CustomException(ErrorCode.ORDER_ALREADY_CANCELLED);
+        }
+
+        // 6. 확정 (조건부 업데이트). 동시에 온 요청 중 늦은 쪽은 INVALID_PAYMENT_STATUS
         try {
             paymentCommandService.approve(paymentId, orderId);
         } catch (CustomException e) {
+            // 이미 다른 요청이 확정함 → 정상 상황이므로 보상하지 않는다
+            if (e.getErrorCode() == ErrorCode.INVALID_PAYMENT_STATUS) {
+                throw e;
+            }
+            // 그 외(주문 상태 변경 실패 등. 5번 확인 직후 주문이 취소된 경우 포함) → 보상 취소
+            compensate(portonePaymentId, paymentId, orderId, e);
             throw e;
         } catch (RuntimeException e) {
-            // 6. PG 결제는 됐는데 서버 처리 실패 → 보상 취소 (의사결정 4번)
-            log.error("결제 확정 중 서버 처리 실패, PG 결제 취소 시도: portonePaymentId={}", portonePaymentId, e);
-            paymentGateway.cancelPayment(portonePaymentId, "서버 처리 실패로 인한 자동 취소", UUID.randomUUID().toString());
-            paymentCommandService.fail(paymentId, orderId);
+            compensate(portonePaymentId, paymentId, orderId, e);
             throw e;
         }
 
@@ -116,5 +131,12 @@ public class PaymentFacade {
                 confirmed.getStatus().name(),
                 confirmed.getPaidAt()
         );
+    }
+
+    // 7. PG 결제는 됐는데 서버 처리 실패 → 보상 취소 (의사결정 4번)
+    private void compensate(String portonePaymentId, Long paymentId, Long orderId, RuntimeException cause) {
+        log.error("결제 확정 중 서버 처리 실패, PG 결제 취소 시도: portonePaymentId={}", portonePaymentId, cause);
+        paymentGateway.cancelPayment(portonePaymentId, "서버 처리 실패로 인한 자동 취소", UUID.randomUUID().toString());
+        paymentCommandService.fail(paymentId, orderId);
     }
 }

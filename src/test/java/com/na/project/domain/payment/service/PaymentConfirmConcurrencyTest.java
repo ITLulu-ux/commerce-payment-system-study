@@ -25,6 +25,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import com.na.project.domain.payment.entity.Payment;
 import com.na.project.domain.payment.entity.PaymentStatus;
+import com.na.project.domain.payment.port.OrderPaymentInfo;
 import com.na.project.domain.payment.port.OrderPaymentPort;
 import com.na.project.domain.payment.port.PaymentGateway;
 import com.na.project.domain.payment.port.PaymentGatewayResponse;
@@ -74,6 +75,9 @@ class PaymentConfirmConcurrencyTest {
 
         given(paymentGateway.getPayment(portonePaymentId))
                 .willReturn(new PaymentGatewayResponse(portonePaymentId, "PAID", AMOUNT));
+        // 확정 직전 주문 상태 재확인: 결제 대기 중인 주문
+        given(orderPaymentPort.getPaymentInfo(ORDER_ID))
+                .willReturn(new OrderPaymentInfo(ORDER_ID, 1L, AMOUNT, "PENDING_PAYMENT"));
 
         AtomicInteger successCount = new AtomicInteger();
         AtomicInteger conflictCount = new AtomicInteger();

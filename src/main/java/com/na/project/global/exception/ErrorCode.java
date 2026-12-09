@@ -66,6 +66,7 @@ public enum ErrorCode {
 	PAYMENT_NOT_PAID(HttpStatus.BAD_REQUEST, "PY004", "PG사 결제가 완료되지 않았습니다."),
 	INVALID_PAYMENT_STATUS(HttpStatus.CONFLICT, "PY005", "현재 결제 상태에서 처리할 수 없는 요청입니다."),
 	PG_COMMUNICATION_ERROR(HttpStatus.BAD_GATEWAY, "PY006", "결제사와의 통신에 실패했습니다."),
+	ORDER_ALREADY_CANCELLED(HttpStatus.CONFLICT, "PY007", "이미 취소된 주문이라 결제를 자동 취소했습니다."),
 	WEBHOOK_EVENT_NOT_FOUND(HttpStatus.NOT_FOUND, "W001", "웹훅 이벤트를 찾을 수 없습니다.")
 	// ...
 
