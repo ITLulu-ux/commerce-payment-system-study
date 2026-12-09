@@ -62,11 +62,6 @@ public class Payment extends BaseEntity {
         return new Payment(orderId, totalAmount);
     }
 
-    // 환불 시 사용: PAID → REFUNDED
-    public void markAsRefunded() {
-        if (!status.canTransitTo(PaymentStatus.REFUNDED)) {
-            throw new CustomException(ErrorCode.INVALID_PAYMENT_STATUS);
-        }
-        this.status = PaymentStatus.REFUNDED;
-    }
+    // 환불 상태 변경(PAID → REFUND_PENDING → REFUNDED)은
+    // 동시 요청을 막기 위해 PaymentRepository.changeStatusIf 조건부 UPDATE로 한다
 }

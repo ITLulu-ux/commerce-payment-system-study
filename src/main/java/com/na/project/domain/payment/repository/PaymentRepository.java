@@ -53,4 +53,21 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             @Param("inProgress") PaymentStatus inProgress,
             @Param("failed") PaymentStatus failed,
             @Param("now") LocalDateTime now);
+
+    /**
+     * 환불용 조건부 상태 변경: 현재 상태가 from일 때만 to로 바꾼다.
+     * PAID → REFUND_PENDING (환불 시작), REFUND_PENDING → REFUNDED (완료), REFUND_PENDING → PAID (되돌림)
+     * 환불 요청이 동시에 두 번 와도 먼저 실행된 쪽만 1을 반환한다.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+		update Payment p
+		   set p.status = :to, p.updatedAt = :now
+		 where p.id = :id and p.status = :from
+		""")
+    int changeStatusIf(
+            @Param("id") Long id,
+            @Param("from") PaymentStatus from,
+            @Param("to") PaymentStatus to,
+            @Param("now") LocalDateTime now);
 }

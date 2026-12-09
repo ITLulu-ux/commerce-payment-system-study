@@ -70,12 +70,19 @@ class PaymentFacadeTest {
         portonePaymentId = payment.getPortonePaymentId();
     }
 
+    // 확정 직전 주문 상태 재확인(5번)에서 쓰는 주문 정보
+    private void givenOrderStatus(String status) {
+        given(orderPaymentPort.getPaymentInfo(ORDER_ID))
+                .willReturn(new OrderPaymentInfo(ORDER_ID, MEMBER_ID, AMOUNT, status));
+    }
+
     @Test
     @DisplayName("PG 결제 완료 + 금액 일치 → 확정 처리, PG 취소는 하지 않음")
     void confirmPayment_success() {
         given(paymentService.findByPortonePaymentId(portonePaymentId)).willReturn(payment);
         given(paymentGateway.getPayment(portonePaymentId))
                 .willReturn(new PaymentGatewayResponse(portonePaymentId, "PAID", AMOUNT));
+        givenOrderStatus("PENDING_PAYMENT");
 
         paymentFacade.confirmPayment(portonePaymentId);
 
@@ -137,6 +144,7 @@ class PaymentFacadeTest {
         given(paymentService.findByPortonePaymentId(portonePaymentId)).willReturn(payment);
         given(paymentGateway.getPayment(portonePaymentId))
                 .willReturn(new PaymentGatewayResponse(portonePaymentId, "PAID", AMOUNT));
+        givenOrderStatus("PENDING_PAYMENT");
         willThrow(new RuntimeException("주문 상태 변경 실패"))
                 .given(paymentCommandService).approve(PAYMENT_ID, ORDER_ID);
 
@@ -197,5 +205,61 @@ class PaymentFacadeTest {
         verify(paymentCommandService, never()).fail(any(), any());
         verify(paymentCommandService, never()).approve(any(), any());
         verify(paymentGateway, never()).cancelPayment(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("결제창에 있는 동안 주문이 취소됨 → PG 취소 + 결제 FAILED, ORDER_ALREADY_CANCELLED, 확정 안 함")
+    void confirmPayment_orderCancelled_cancelPg() {
+        given(paymentService.findByPortonePaymentId(portonePaymentId)).willReturn(payment);
+        given(paymentGateway.getPayment(portonePaymentId))
+                .willReturn(new PaymentGatewayResponse(portonePaymentId, "PAID", AMOUNT));
+        givenOrderStatus("CANCELLED");
+
+        assertThatThrownBy(() -> paymentFacade.confirmPayment(portonePaymentId))
+                .isInstanceOf(CustomException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.ORDER_ALREADY_CANCELLED);
+
+        verify(paymentGateway).cancelPayment(eq(portonePaymentId), anyString(), anyString());
+        verify(paymentCommandService).fail(PAYMENT_ID, ORDER_ID);
+        verify(paymentCommandService, never()).approve(any(), any());
+    }
+
+    @Test
+    @DisplayName("확정 중 주문 상태 변경 실패(CustomException) → 보상 취소(PG 취소) + 결제 FAILED")
+    void confirmPayment_orderStatusChangeFails_compensate() {
+        given(paymentService.findByPortonePaymentId(portonePaymentId)).willReturn(payment);
+        given(paymentGateway.getPayment(portonePaymentId))
+                .willReturn(new PaymentGatewayResponse(portonePaymentId, "PAID", AMOUNT));
+        givenOrderStatus("PENDING_PAYMENT"); // 확인 직후 주문이 취소되는 경쟁 상황을 가정
+        willThrow(new CustomException(ErrorCode.INVALID_ORDER_STATUS))
+                .given(paymentCommandService).approve(PAYMENT_ID, ORDER_ID);
+
+        assertThatThrownBy(() -> paymentFacade.confirmPayment(portonePaymentId))
+                .isInstanceOf(CustomException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.INVALID_ORDER_STATUS);
+
+        verify(paymentGateway).cancelPayment(eq(portonePaymentId), anyString(), anyString());
+        verify(paymentCommandService).fail(PAYMENT_ID, ORDER_ID);
+    }
+
+    @Test
+    @DisplayName("다른 요청이 먼저 확정함(INVALID_PAYMENT_STATUS) → 정상 상황이므로 보상 취소하지 않음")
+    void confirmPayment_alreadyConfirmedByOther_noCompensation() {
+        given(paymentService.findByPortonePaymentId(portonePaymentId)).willReturn(payment);
+        given(paymentGateway.getPayment(portonePaymentId))
+                .willReturn(new PaymentGatewayResponse(portonePaymentId, "PAID", AMOUNT));
+        givenOrderStatus("PENDING_PAYMENT");
+        willThrow(new CustomException(ErrorCode.INVALID_PAYMENT_STATUS))
+                .given(paymentCommandService).approve(PAYMENT_ID, ORDER_ID);
+
+        assertThatThrownBy(() -> paymentFacade.confirmPayment(portonePaymentId))
+                .isInstanceOf(CustomException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.INVALID_PAYMENT_STATUS);
+
+        verify(paymentGateway, never()).cancelPayment(anyString(), anyString(), anyString());
+        verify(paymentCommandService, never()).fail(any(), any());
     }
 }
