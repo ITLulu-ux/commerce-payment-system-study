@@ -3,7 +3,7 @@ services:
     image: mysql:8.4
     container_name: local-mysql
     environment:
-      MYSQL_ROOT_PASSWORD: local1234
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}
       MYSQL_DATABASE: local
     ports:
       - "3306:3306"

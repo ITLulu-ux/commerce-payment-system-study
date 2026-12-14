@@ -3,6 +3,8 @@ spring:
     name: project
   autoconfigure:
     exclude: org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
+  config:
+    import: optional:file:.env[.properties]
 
 jwt:
   expire: 1h

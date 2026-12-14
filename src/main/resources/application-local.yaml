@@ -1,8 +1,13 @@
 spring:
   datasource:
     url: jdbc:mysql://localhost:3306/local?serverTimezone=Asia/Seoul
-    username: root
-    password: local1234
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+
+  cloud:
+    aws:
+      parameterstore:
+        enabled: false
 
   jpa:
     hibernate:
@@ -22,10 +27,10 @@ logging:
     com.na.project: debug
 
 jwt:
-  secret: Db8dNwg+KWAqZymIhpRSN0gJAnNXxt99crCFC+eA/jQ=
+  secret: ${JWT_SECRET_KEY}
 
 portone:
   api-secret: ${PORTONE_API_SECRET:dummy}
   store-id: ${PORTONE_STORE_ID:dummy}
   channel-key: ${PORTONE_CHANNEL_KEY:dummy}
-  webhook-secret: ${PORTONE_WEBHOOK_SECRET:j49AQXe3dq1DTPdl5zKGvv8FwOE1L3BeeEE4F8a2cvE=}
+  webhook-secret: ${PORTONE_WEBHOOK_SECRET:dummy}
